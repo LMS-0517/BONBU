@@ -1596,15 +1596,15 @@ function tgParse(raw){const rows=parseTSV(raw).map(r=>r.map(x=>String(x??'').tri
   /* 새 양식: 구분 다음에 'BIGs 거래처명' 칸 → 코드는 두 칸 오른쪽. g = 코드 바로 왼쪽 칸(아래 계산 기준), gi = 구분 칸 */
   const gi=g;if(!noHdr?/^BIGs?거래처명$/i.test(ns(rows[hi][g+1]||'')):rows.slice(hi+1).some(r=>/^(BIGS|타겟업체|타겟)$/i.test(ns(r[g]||''))&&!isCode6(r[g+1]||'')&&isCode6(r[g+2]||'')))g=g+1;
   let di=-1;for(const hr of [rows[hi],rows[hi-1]])if(di<0&&hr&&!noHdr)di=hr.findIndex(c=>ns(c)==='중복');
-  /* 전체업체 양식(구분 BIGS/LPS/매출감소, 경쟁사매출에 실매출 칸, BIGS 타겟 대상·제외사유 칸): 중복 = 제외사유에 '중복', 방문 예상매출 = 경쟁사PPS, LPS = 타겟업체 */
-  const v3=!noHdr&&(rows[hi+1]||[]).some(c=>ns(c)==='실매출');if(v3&&di<0)di=(rows[hi+1]||[]).findIndex(c=>ns(c)==='제외사유');
+  /* 전체업체 양식(구분 BIGS/LPS/매출감소, 경쟁사매출에 실매출 칸, BIGS 타겟 대상·제외사유 칸): 중복 = 제외사유에 '중복', 표의 경쟁사PPS 칸·방문 예상매출 = 실매출, LPS = 타겟업체, 대상 칸이 '대상'이면 본부타겟업체 */
+  const v3=!noHdr&&(rows[hi+1]||[]).some(c=>ns(c)==='실매출');if(v3&&di<0)di=(rows[hi+1]||[]).findIndex(c=>ns(c)==='제외사유');const ti=v3?(rows[hi+1]||[]).findIndex(c=>ns(c)==='대상'):-1;
   /* 새 양식: 구분 열 기준 14 최종방문일·15 방문 예상매출·16 견적년월·17 견적 예상매출·18 계약년월·19 효과금액·20 세부사항 / 예전 양식: 14 최종방문일·15 최종견적일·16 계약완료일·17 예상매출·18 세부사항 */
   const nw=!noHdr?((rows[hi+1]||[]).some(c=>/^(견적년월|계약년월|효과금액)$/.test(ns(c)))||rows[hi].some(c=>ns(c)==='방문')):rows.some(r=>isCode6(r[g+1]||'')&&(r[g+19]||r[g+20]));
-  const L=v3?{visit:15,vAmt:7,quote:16,qAmt:17,cont:18,cAmt:19,memo:20}:nw?{visit:14,vAmt:15,quote:16,qAmt:17,cont:18,cAmt:19,memo:20}:{visit:14,quote:15,cont:16,amt:17,memo:18};
+  const L=v3?{visit:15,vAmt:8,quote:16,qAmt:17,cont:18,cAmt:19,memo:20}:nw?{visit:14,vAmt:15,quote:16,qAmt:17,cont:18,cAmt:19,memo:20}:{visit:14,quote:15,cont:16,amt:17,memo:18};
   let ac=-1;for(const hr of [rows[hi],rows[hi+1]])if(ac<0&&hr&&!noHdr)ac=hr.findIndex(c=>/금액구분/.test(ns(c)));
   if(ac<0&&!v3)for(let i=0;i<g&&ac<0;i++)if(rows.slice(hi+1).some(r=>isCode6(r[g+1]||'')&&/^\d[\d,.]*\s*(만원|억|천만)/.test(ns(r[i]||''))))ac=i;
   const out=[];rows.slice(hi+1).forEach((r,ix)=>{const v=i=>r[g+i]||'';/* 6자리 코드가 없어도(빈칸, HB2579 등) 구분·거래처명이 있으면 업체로 읽음 */if(!isCode6(v(1))&&!(!noHdr&&String(v(2)).trim()&&/^(BIGS|LPS|타겟업체|타겟|매출감소)$/i.test(ns(r[gi]||''))))return;const cont=tgD(v(L.cont)),quote=tgD(v(L.quote)),visit=tgD(v(L.visit));
-    const x={ri:hi+1+ix,grp:r[gi]||'',dup:di>=0&&/중복/.test(r[di]||''),code:v(1),name:tgName(v(2)),reg:v(3),br:v(4),emp:v(5),vals:(v3?[6,7,9,10,11,12,13,14]:[6,7,8,9,10,11,12,13]).map((i,j)=>j===2||j===5?v(i).replace(/\d{4,}/g,n=>Number(n).toLocaleString('en-US')):j<6&&/^\d{4,}$/.test(v(i))?Number(v(i)).toLocaleString('en-US'):v(i)),/* 단가(25/2000/600)는 25/2,000/600, 매출(90000)은 90,000 천단위 쉼표 */visit,quote,cont,stage:cont?'계약':quote?'견적':'방문',memo:v(L.memo),acls:ac>=0?(r[ac]||''):v3?tgV3Cls(r[gi],v(7)):''};
+    const x={ri:hi+1+ix,tgt:ti>=0?ns(r[ti]||'')==='대상':undefined,grp:r[gi]||'',dup:di>=0&&/중복/.test(r[di]||''),code:v(1),name:tgName(v(2)),reg:v(3),br:v(4),emp:v(5),vals:(v3?[6,8,9,10,11,12,13,14]:[6,7,8,9,10,11,12,13]).map((i,j)=>j===2||j===5?v(i).replace(/\d{4,}/g,n=>Number(n).toLocaleString('en-US')):j<6&&/^\d{4,}$/.test(v(i))?Number(v(i)).toLocaleString('en-US'):v(i)),/* 단가(25/2000/600)는 25/2,000/600, 매출(90000)은 90,000 천단위 쉼표 */visit,quote,cont,stage:cont?'계약':quote?'견적':'방문',memo:v(L.memo),acls:ac>=0?(r[ac]||''):v3?tgV3Cls(r[gi],v(7)):''};
     if(nw){x.vAmt=num(v(L.vAmt));x.qAmt=num(v(L.qAmt));x.cAmt=num(v(L.cAmt))}else x.oAmt=num(v(L.amt));tgAmt(x,nw);out.push(x)});return {rows:out,noHdr,raw:rows,g,gi,di,L,nw,v3}}
 /* 표에 쓰는 금액: 계약 = 효과금액(없으면 견적 예상매출), 견적 = 견적 예상매출(없으면 방문 예상매출), 방문 = 방문 예상매출 */
 function tgAmt(x,nw){x.amt=nw?(x.stage==='계약'?(x.cAmt||x.qAmt):x.stage==='견적'?(x.qAmt||x.vAmt):x.vAmt):x.oAmt}
@@ -2080,6 +2080,10 @@ function tgWsCalc(){const P=tgMerged();if(!P)return null;const ns=c=>String(c??'
   const fr=D(document.getElementById('tg-from').value);const tn=new Date();let to=D(document.getElementById('tg-to').value)||(tn.getFullYear()+String(tn.getMonth()+1).padStart(2,'0')+String(tn.getDate()).padStart(2,'0'));
   const csEl=document.getElementById('tg-ws-from');if(!csEl.value)csEl.value=to.slice(0,4)+'-09-01';const cs=D(csEl.value);
   const REG=['경북권역','부산권역','경남권역'];const S={};REG.forEach(k=>S[k]={n:0,s:0,w:{방문:[0,0],견적:[0,0],계약:[0,0]},c:{방문:[0,0],견적:[0,0],계약:[0,0]}});let nDup=0,n1k=0;
+  /* 전체업체 양식: 본부타겟업체 = 대상 칸 '대상' 전체(BIGS·LPS·매출감소), 경쟁사매출 = 실매출, 방문·견적·계약 = 대상 전체 중 기간 안 가장 높은 단계, 금액 = 방문 실매출·견적 견적예상매출·계약 효과금액 */
+  if(P.v3){P.rows.forEach(x=>{if(!x.tgt){nDup++;return}const reg=REG.find(k=>ns(x.reg).startsWith(k.slice(0,2)));if(!reg)return;const o=S[reg];o.n++;o.s+=x.vAmt||0;n1k++;
+      const cD=D(x.cont),qD=D(x.quote),vD=D(x.visit);const put=(T,a,b)=>{if(!b)return;const inn=d=>d.length===8&&(!a||d>=a)&&d<=b;if(inn(cD)){T.계약[0]++;T.계약[1]+=x.cAmt||0}else if(inn(qD)){T.견적[0]++;T.견적[1]+=x.qAmt||0}else if(inn(vD)){T.방문[0]++;T.방문[1]+=x.vAmt||0}};
+      if(fr)put(o.w,fr,to);put(o.c,cs,to)});return TGWS={S,fr,to,cs,nDup,n1k,lps:!!P.lps,v3:true}}
   R.forEach((r,ri)=>{const gp=ns(r[P.gi??g]);if(!/^(BIGS|타겟업체|타겟|LPS)$/i.test(gp))return;const x0=byRi[ri];if(x0?x0.dup:(di>=0&&/중복/.test(String(r[di]||'')))){nDup++;return}
     const reg=REG.find(k=>ns(r[g+3]).startsWith(k.slice(0,2)));if(!reg)return;const o=S[reg];o.n++;o.s+=num(r[g+7])||num(r[g+6]);
     const at=ac>=0?ns(r[ac]):ns(x0&&x0.acls);const big=/억/.test(at)||(/만/.test(at)&&num(at)>=1000);if(!big)return;n1k++;
@@ -2102,7 +2106,7 @@ function tgWsHtml(view){const W=TGWS,S=W.S;const B=(view?'border:1px solid #8080
   const line=(nm,o,sum)=>{const done=K.reduce((a,k)=>a+o.c[k][0],0);const bg=sum?'background:#d9e1f2;font-weight:700;':'';const tb=sum?'background:#c6e0b4;font-weight:700;'+RB:'';
     return '<tr>'+td(nm,'text-align:center;font-weight:700;'+bg,' colspan="2"')+td(fmt(o.n),NUM+bg+tb+RL)+td(fmt(o.s),NUM+bg+tb+RR)+K.map(k=>td(fmt(o.w[k][0]),NUM+bg)+td(fmt(o.w[k][1]),NUM+bg)).join('')+K.map(k=>td(fmt(o.c[k][0]),NUM+bg)+td(fmt(o.c[k][1]),NUM+bg)).join('')+td(fmt(done),NUM+bg)+td(view?(o.n?(done/o.n*100).toFixed(1)+'%':'-'):(o.n?done/o.n:0),PCT+bg)+'</tr>'};
   Object.keys(S).forEach(k=>h+=line(k,S[k]));h+=line('영남영업본부',T,1);
-  h+='<tr><td colspan="18" style="font-family:\'맑은 고딕\';font-size:9pt">* 본부타겟업체 = BIGS·타겟업체 전체(중복 표시 '+W.nDup+'곳 제외), 방문·견적·계약 = 금액구분 1,000만원 이상 '+W.n1k+'곳 중 기간 안 날짜의 가장 높은 단계(계약 &gt; 견적 &gt; 방문), 진행율 = 누계 업체수 ÷ 본부타겟업체 [단위 : 천원]</td></tr>';
+  h+='<tr><td colspan="18" style="font-family:\'맑은 고딕\';font-size:9pt">'+(W.v3?'* 본부타겟업체 = 대상 업체 전체(BIGS·LPS·매출감소, 비대상 '+W.nDup+'곳 제외), 경쟁사매출 = 실매출, 방문·견적·계약 = 기간 안 날짜의 가장 높은 단계(계약 &gt; 견적 &gt; 방문), 금액 = 방문 실매출·견적 견적예상매출·계약 효과금액, 진행율 = 누계 업체수 ÷ 본부타겟업체 [단위 : 천원]</td></tr>':'* 본부타겟업체 = BIGS·타겟업체 전체(중복 표시 '+W.nDup+'곳 제외), 방문·견적·계약 = 금액구분 1,000만원 이상 '+W.n1k+'곳 중 기간 안 날짜의 가장 높은 단계(계약 &gt; 견적 &gt; 방문), 진행율 = 누계 업체수 ÷ 본부타겟업체 [단위 : 천원]</td></tr>');
   return h+'</table>'}
 function tgWsRun(){const st=document.getElementById('tg-ws-stat'),o=document.getElementById('tg-ws-out');const W=tgWsCalc();if(!W){st.textContent='경쟁사 통합 리스트를 붙여넣으세요';o.innerHTML='';return}
   o.innerHTML=tgWsHtml(true);const md=d=>(+d.slice(4,6))+'/'+(+d.slice(6));st.textContent='금주 '+(W.fr?md(W.fr)+'~'+md(W.to):'(실적 선택일 없음)')+' · 누계 '+md(W.cs)+'~'+md(W.to)+(W.lps?' · 실적관리 반영':' · 실적관리 미반영(붙이면 반영)')}
